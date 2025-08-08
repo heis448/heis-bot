@@ -1,0 +1,103 @@
+const fs = require('fs-extra');
+const os = require('os');
+
+async function handleUtilityCommand(sock, sender, command, args, config, botStartTime, commandStats) {
+    try {
+        if (command === 'ping') {
+            const start = Date.now();
+            const pingMessage = await sock.sendMessage(sender, { text: 'Pinging...' });
+            const end = Date.now();
+            await sock.sendMessage(sender, { 
+                delete: pingMessage.key,
+                text: `Pong! Latency: ${end - start}ms` 
+            });
+        } 
+        else if (command === 'uptime') {
+            const uptime = formatUptime(process.uptime());
+            await sock.sendMessage(sender, { text: `Bot uptime: ${uptime}\nStarted at: ${botStartTime.format('YYYY-MM-DD HH:mm:ss')}` });
+        } 
+        else if (command === 'stats') {
+            const stats = await getSystemStats(commandStats);
+            await sock.sendMessage(sender, { text: stats });
+        } 
+        else if (command === 'menu' || command === 'help') {
+            await sendMenu(sock, sender, config);
+        }
+    } catch (error) {
+        console.error('Utility Command Error:', error);
+        await sock.sendMessage(sender, { text: 'Failed to process utility command.' });
+    }
+}
+
+function formatUptime(seconds) {
+    const days = Math.floor(seconds / (3600 * 24));
+    seconds %= 3600 * 24;
+    const hours = Math.floor(seconds / 3600);
+    seconds %= 3600;
+    const minutes = Math.floor(seconds / 60);
+    seconds = Math.floor(seconds % 60);
+    
+    return `${days}d ${hours}h ${minutes}m ${seconds}s`;
+}
+
+async function getSystemStats(commandStats) {
+    const memory = process.memoryUsage();
+    const formatMemory = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+    
+    let statsText = `=== System Stats ===\n`;
+    statsText += `Platform: ${os.platform()} ${os.arch()}\n`;
+    statsText += `CPU: ${os.cpus()[0].model}\n`;
+    statsText += `Cores: ${os.cpus().length}\n`;
+    statsText += `Memory: ${formatMemory(os.freemem())} free / ${formatMemory(os.totalmem())} total\n`;
+    statsText += `Process Memory: ${formatMemory(memory.rss)}\n`;
+    statsText += `Heap: ${formatMemory(memory.heapUsed)} / ${formatMemory(memory.heapTotal)}\n`;
+    statsText += `Uptime: ${formatUptime(process.uptime())}\n\n`;
+    
+    statsText += `=== Command Stats ===\n`;
+    for (const [cmd, count] of Object.entries(commandStats)) {
+        statsText += `${cmd}: ${count}\n`;
+    }
+    
+    return statsText;
+}
+
+async function sendMenu(sock, sender, config) {
+    const menuText = `🤖 *${config.name}* 🤖\n\n` +
+        `*AI Commands:*\n` +
+        `- ${config.prefix}gpt <query> - Ask ChatGPT\n` +
+        `- ${config.prefix}gemini <query> - Ask Google Gemini\n\n` +
+        `*Download Commands:*\n` +
+        `- ${config.prefix}music <query> - Download music\n` +
+        `- ${config.prefix}video <query> - Download video\n` +
+        `- ${config.prefix}app <query> - Download APK\n\n` +
+        `*Utilities:*\n` +
+        `- ${config.prefix}ping - Check bot latency\n` +
+        `- ${config.prefix}uptime - Check bot uptime\n` +
+        `- ${config.prefix}stats - Show bot statistics\n` +
+        `- ${config.prefix}menu - Show this menu\n\n` +
+        `*Fun Commands:*\n` +
+        `- ${config.prefix}joke - Get a random joke\n` +
+        `- ${config.prefix}quote - Get an inspirational quote\n` +
+        `- ${config.prefix}fact - Get a random fact\n\n` +
+        `*Admin Commands:*\n` +
+        `- ${config.prefix}addcmd <category> <name> - Add new command\n` +
+        `- ${config.prefix}delcmd <name> - Delete command\n` +
+        `- ${config.prefix}update - Update bot from GitHub\n`;
+    
+    try {
+        if (config.menuImage && fs.existsSync(config.menuImage)) {
+            const image = fs.readFileSync(config.menuImage);
+            await sock.sendMessage(sender, {
+                image: image,
+                caption: menuText
+            });
+        } else {
+            await sock.sendMessage(sender, { text: menuText });
+        }
+    } catch (e) {
+        console.error('Failed to send menu:', e);
+        await sock.sendMessage(sender, { text: menuText });
+    }
+}
+
+module.exports = { handleUtilityCommand };
